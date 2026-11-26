@@ -1,14 +1,16 @@
-"""Seed the dev/test database: the app's role and database, its tables, and the test user.
+"""Seed the dev database: the app's role and database, its tables, and the test user. Dev only.
 
-Run it with what server.vars and test.vars set (just seed):
+Run it with what server.vars and test-client.vars set (just db-start, just db-reset):
 
-    folio exec -s --vars server.vars --vars test.vars -- python3 seed.py
+    folio exec -s --vars server.vars --vars test-client.vars -- python3 seed.py [--reset]
 
 As the booth's own Postgres superuser (your user, over the local socket), it makes the role
 DB_USER with the password DB_PASSWORD, and the database DB_NAME it owns. Then, as that role and
 with that password, it makes the tables and puts in TEST_USER, its password hashed with a new salt
-and PASSWORD_PEPPER (passwords.py), and a few TODOs to start with. Safe to run again: it updates
+and PASSWORD_PEPPER (passwords.py), and a few TODOs to start with. Safe to run again: it keeps
 what is there, and adds the starter TODOs only to a user who has none.
+
+--reset drops the database first: back to the save point — empty, then seeded.
 
 It prints what it did, never a value.
 """
@@ -26,8 +28,9 @@ missing = [name for name in NEEDS if not os.environ.get(name)]
 if missing:
     sys.exit(
         f"seed: missing {', '.join(missing)}. Run it with:"
-        " folio exec -s --vars server.vars --vars test.vars -- python3 seed.py"
+        " folio exec -s --vars server.vars --vars test-client.vars -- python3 seed.py"
     )
+reset = sys.argv[1:] == ["--reset"]
 
 STARTERS = ["Try folio exec", "Commit server.vars, not .env", "Keep the values out of plain sight"]
 
@@ -42,6 +45,10 @@ with psycopg.connect(dbname="postgres", autocommit=True) as admin:
         sql.SQL(verb + " ROLE {} LOGIN PASSWORD {}").format(sql.Identifier(role), sql.Literal(env["DB_PASSWORD"]))
     )
     print(f"seed: role {role} ✅ (its password set)")
+    if reset:
+        # WITH (FORCE): a running server's connections are closed too (Postgres 13+).
+        admin.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(dbname)))
+        print(f"seed: database {dbname} dropped — back to empty")
     if not admin.execute("SELECT 1 FROM pg_database WHERE datname = %s", (dbname,)).fetchone():
         admin.execute(sql.SQL("CREATE DATABASE {} OWNER {}").format(sql.Identifier(dbname), sql.Identifier(role)))
     print(f"seed: database {dbname} ✅")

@@ -1,61 +1,57 @@
 # ServerExample
 
-A small TODO app — a JSON API over a Postgres dev/test database, and a web page — that takes its
-configuration from **environment variables**, with **[Folio](https://github.com/NawaMan/EnvFolio)**
-handing them over instead of a `.env` file.
+A back end — a small TODO API over Postgres — whose configuration comes from **environment
+variables**, handed over by **[Folio](https://github.com/NawaMan/EnvFolio)** instead of a `.env`
+file, and developed in a **[CodingBooth](https://codingbooth.io)**.
 
-- **Two vars files, committed.** `server.vars` lists what the server needs, `test.vars` what the
-  end-to-end test needs, each by its own names, with no value in them. The seed takes both.
-- **The values stay in your Folio store** — the database password, the password *pepper*, the
-  token key and the dev/test login encrypted, the rest signed — and each process gets only what
-  its files name. The test never sees the database password; the server never sees the test
-  user's password.
-- **It runs in a [CodingBooth](https://codingbooth.io)**, with Python, Postgres and Folio
-  already in it. On the host you need only Docker.
-- **A throwaway demo store** with fake values, so trying it never touches your own store.
+## The story
+
+- **This project is the back end** (`server.py`). In prod its database is elsewhere, and so are
+  its clients: the server finds them through its environment variables.
+- **In dev, the booth stands in for both:** a dev database (the booth's own Postgres) and an
+  example client (`client/`: the TODO page, and an end-to-end test).
+- **`server.vars` is the same in dev and prod.** It names what the server needs and where each
+  value comes from — never a value — so it is committed with the code. Only where the values come
+  from changes: your store in dev; another store, or a `.folio` file, in prod.
+- **`test-client.vars` is dev only:** the example client's address for the server, and the
+  dev/test login. Prod has no test user.
 
 ## Try it
 
-```bash
-./booth            # open the booth (the first time builds it: a few minutes)
-just demo          # inside: the demo store, check, names, seed, start, test
-```
-
-Then open the page — the host port is the one `./booth` printed for 8080 — and log in as
-`alice`, password `hunter2` (the demo store's fake one).
-
-Or one step at a time, inside the booth:
+You need Docker and [just](https://just.systems) on the host; the rest is in the booth.
 
 ```bash
-just demo-store    # a throwaway store in .sandbox/, fake values
-just check         # folio check vars: how the files are written, no store needed
-just names         # folio exec --names: where each variable would come from, no value read
-just seed          # the role, the database, the tables, the test user and its starter TODOs
-just start         # the server, on :8080: the API and the page
-just test          # the end-to-end test: log in as the test user, walk the TODO API
-just stop          # stop the server
-just clean         # stop it and remove .sandbox/ and .tmp/
+./booth              # shell 1: open the booth (the first time builds it: a few minutes)
+just booth           #   what is in it, and where on your host
+just setup           #   a throwaway Folio store in .sandbox/, fake values
+just db-start        #   the dev database, seeded
+just server          #   the server, in dev mode: its log stays on this screen
 ```
 
-What `just test` prints:
+```bash
+./booth              # shell 2, from the host: a second shell in the same booth
+just client-start    #   the example client: open the page it prints, log in as alice / hunter2
+just test            #   the end-to-end test — watch shell 1's log
+```
 
-```
-test: ✅ log in as alice (a token, not shown)
-test: ✅ a wrong password is refused (401)
-test: ✅ no token, no TODOs (401)
-test: ✅ GET /me says alice
-test: ✅ add “e2e test, 10:49:18”
-test: ✅ it is in the list (4 TODOs)
-test: ✅ tick it off
-test: ✅ remove it
-test: all passed
-```
+`just` lists every lesson. Each says what it shows, prints every command before it runs it, and
+ends with what to notice:
+
+| Chapter             | Lessons |
+| ------------------- | ------- |
+| 1 · start           | `booth` — what runs where · `setup` — a throwaway store in `.sandbox/` |
+| 2 · dev database    | `db-start` — start it, keep what is in it · `db-reset` — back to the save point: empty, then seeded · `db-status` · `db-stop` |
+| 3 · server          | `server` — dev mode, in the foreground, its log on screen; Ctrl-C stops it |
+| 4 · example client  | `client-start` / `client-stop` — the TODO page, on :8081 · `test` — the end-to-end test |
+| 5 · look            | `store` — names, a text, a secret's metadata, never its value · `vars` · `check` — how the files are written, no store needed · `names` — where each variable would come from, no value read |
+| 6 · try             | `no-secrets` — without `-s`, refused · `typo` — stopped at file:line · `env-first` — your `DB_HOST` / `API_URL` for one run · `elsewhere` — run with no store and no keyring, from one exported file · `own-store` |
+| 7 · tidy            | `demo` — all of it at once, the server in the background (for CI) · `clean` · `shell` |
 
 ## The vars files
 
 ```bash
-# server.vars
-LOG_LEVEL=info
+# server.vars — the same in dev and prod
+LOG_LEVEL=${LOG_LEVEL:-info}
 PORT=8080
 DB_HOST=${DB_HOST:-@{myapp/db/host}}
 DB_NAME=@{myapp/db/name}
@@ -66,48 +62,50 @@ TOKEN_KEY=@{myapp/auth/token-key}
 ```
 
 ```bash
-# test.vars
+# test-client.vars — dev only
 API_URL=${API_URL:-http://localhost:8080}
+CLIENT_PORT=8081
 TEST_USER=@{myapp/test-user/name}
 TEST_PASSWORD=@{myapp/test-user/password}
 ```
 
-Each process runs with its file, or both:
+Who runs with what:
 
 ```bash
-folio exec -s --vars server.vars                  -- python3 server.py     # the server
-folio exec -s --vars test.vars                    -- python3 e2e_test.py   # the test
-folio exec -s --vars server.vars --vars test.vars -- python3 seed.py       # the seed
+folio exec -s --vars server.vars                       -- python3 server.py           # the server
+folio exec -s --vars test-client.vars                  -- python3 client/client.py    # the example client
+folio exec -s --vars test-client.vars                  -- python3 client/e2e_test.py  # the test
+folio exec -s --vars server.vars --vars test-client.vars -- python3 seed.py            # the dev database's seed
 ```
 
 `-s` (`--secrets`) is needed because the files name secrets; without it, Folio refuses. The seed
-gets both files: the database and the pepper to make the tables and hash the test user's
-password, and the test user to make. Nothing is written twice.
+takes both files: the database and the pepper to make the tables and hash the test user's
+password, and the test user to make.
 
-| Variable          | Server | Test | Seed | From the store             | Kind                              |
-| ----------------- | :----: | :--: | :--: | -------------------------- | --------------------------------- |
-| `LOG_LEVEL`       |   ✓    |      |  ·   | — (`info`)                 | a constant                        |
-| `PORT`            |   ✓    |      |  ·   | — (`8080`)                 | a constant                        |
-| `DB_HOST`         |   ✓    |      |  ✓   | `myapp/db/host`            | 📄 text — yours wins when set     |
-| `DB_NAME`         |   ✓    |      |  ✓   | `myapp/db/name`            | 📄 text                           |
-| `DB_USER`         |   ✓    |      |  ✓   | `myapp/db/user`            | 📄 text                           |
-| `DB_PASSWORD`     |   ✓    |      |  ✓   | `myapp/db/password`        | 🔑 secret                         |
-| `PASSWORD_PEPPER` |   ✓    |      |  ✓   | `myapp/auth/pepper`        | 🔑 secret                         |
-| `TOKEN_KEY`       |   ✓    |      |  ·   | `myapp/auth/token-key`     | 🔑 secret                         |
-| `API_URL`         |        |  ✓   |  ·   | — (`http://localhost:8080`) | a constant — yours wins when set |
-| `TEST_USER`       |        |  ✓   |  ✓   | `myapp/test-user/name`     | 📄 text                           |
-| `TEST_PASSWORD`   |        |  ✓   |  ✓   | `myapp/test-user/password` | 🔑 secret                         |
+| Variable          | Server | Client & test | Seed | From the store             | Kind                              |
+| ----------------- | :----: | :-----------: | :--: | -------------------------- | --------------------------------- |
+| `LOG_LEVEL`       |   ✓    |               |  ·   | — (`info`)                 | a constant — yours wins when set  |
+| `PORT`            |   ✓    |               |  ·   | — (`8080`)                 | a constant                        |
+| `DB_HOST`         |   ✓    |               |  ✓   | `myapp/db/host`            | 📄 text — yours wins when set     |
+| `DB_NAME`         |   ✓    |               |  ✓   | `myapp/db/name`            | 📄 text                           |
+| `DB_USER`         |   ✓    |               |  ✓   | `myapp/db/user`            | 📄 text                           |
+| `DB_PASSWORD`     |   ✓    |               |  ✓   | `myapp/db/password`        | 🔑 secret                         |
+| `PASSWORD_PEPPER` |   ✓    |               |  ✓   | `myapp/auth/pepper`        | 🔑 secret                         |
+| `TOKEN_KEY`       |   ✓    |               |  ·   | `myapp/auth/token-key`     | 🔑 secret                         |
+| `API_URL`         |        |       ✓       |  ·   | — (`http://localhost:8080`) | a constant — yours wins when set |
+| `CLIENT_PORT`     |        |       ✓       |  ·   | — (`8081`)                 | a constant                        |
+| `TEST_USER`       |        |       ✓       |  ✓   | `myapp/test-user/name`     | 📄 text                           |
+| `TEST_PASSWORD`   |        |       ✓       |  ✓   | `myapp/test-user/password` | 🔑 secret                         |
 
 (· — given to the seed, which does not use it.)
 
-The server itself knows nothing of Folio: it reads environment variables, as any app does
-(`server.py`). Folio is only how they get there.
+The server knows nothing of Folio: it reads environment variables, as any app does. Folio is only
+how they get there.
 
-## The app
+## The server
 
 | Request                  | What it does                                   |
 | ------------------------ | ---------------------------------------------- |
-| `GET /`                  | the web page (`www/index.html`)                |
 | `GET /health`            | `{"db": "ok"}` when the database answers       |
 | `POST /login`            | `{"user", "password"}` → `{"token"}`, or 401   |
 | `GET /me`                | who the token is for                           |
@@ -116,12 +114,19 @@ The server itself knows nothing of Folio: it reads environment variables, as any
 | `POST /todos/<id>/done`  | tick one off                                   |
 | `DELETE /todos/<id>`     | remove one                                     |
 
-All but the first three need `Authorization: Bearer <token>`. The server logs each request's
-method, path and status — never a body, a header or a value.
+All but the first two need `Authorization: Bearer <token>`. It logs each request's method, path
+and status; in dev (`LOG_LEVEL=debug`, as `just server` runs it) also who logged in and what
+changed. Never a body, a header, a password, a token or a value.
 
-**The dev/test password has two users.** A person types it into the page. The end-to-end test
-(`e2e_test.py`) gets it from Folio: it logs in by itself, with no one typing and no password in
-its code — in CI, say.
+## The example client (dev only)
+
+`client/client.py` serves the TODO page (`client/index.html`) on :8081 and forwards the page's
+`/api/…` calls to the server at `API_URL` — as a front end would, from somewhere else. The browser
+talks only to the client, so the server needs no CORS setting. A person types the password into
+the page; the client never uses `TEST_PASSWORD`.
+
+**The dev/test password has its real user in the test.** `client/e2e_test.py` logs in by itself,
+with the password from Folio: no one types it, and it is not in the test's code — in CI, say.
 
 ## Salt, pepper and the token key
 
@@ -139,16 +144,12 @@ hash = PBKDF2-SHA256( HMAC-SHA256(PEPPER, password), salt, 200 000 rounds )
 - The **token key** (`TOKEN_KEY`) signs the login tokens, so the server can check one without
   storing it.
 
-The database password is real too: `scripts/db-auth.sh` makes the booth's Postgres ask the app's
-role for it (the booth trusts local connections otherwise). Without it:
-
-```
-psql: error: … failed: fe_sendauth: no password supplied
-```
+The dev database's password is real too: `scripts/db-auth.sh` makes the booth's Postgres ask the
+app's role for it (the booth trusts local connections otherwise).
 
 ## Your environment first
 
-`DB_HOST` and `API_URL` take your environment's value when it is set:
+`LOG_LEVEL`, `DB_HOST` and `API_URL` take your environment's value when it is set:
 `DB_HOST=${DB_HOST:-@{myapp/db/host}}`. Point the server at another database for one run:
 
 ```bash
@@ -157,13 +158,20 @@ DB_HOST=db.test.internal folio exec -s --vars server.vars -- python3 server.py
 
 `just names` shows which one would be used (`[$DB_HOST]` or `[myapp/db/host(T)]`). From Folio
 2.3.0 (not released yet; see its CHANGELOG), the same line can be written
-`DB_HOST=@{=myapp/db/host}` — the variable the item is named by, when it is set, else the item.
-This example keeps the long form, which every Folio version reads.
+`DB_HOST=@{=myapp/db/host}`. This example keeps the long form, which every Folio version reads.
+
+## In prod (later)
+
+The server runs with the same `server.vars`; its values come from somewhere else — a store of its
+own on the prod side, or one file exported from it (`folio export -s --vars server.vars`, then
+`folio exec -s --from prod.folio --vars server.vars -- python3 server.py`, with no store there:
+`just elsewhere` shows how that works with the test's file). Prod has no test user, and no
+`test-client.vars`.
 
 ## With your own store
 
 `just clean` removes the demo store; from then on the recipes use your own. Insert the same
-names, with your own values:
+names, with your own values (`just own-store` lists them):
 
 ```bash
 folio insert text   -t localhost myapp/db/host
@@ -183,15 +191,19 @@ CodingBooth's `envfolio` setup for keeping it, or for using the host's store.
 
 | Path | What it is |
 | ---- | ---------- |
-| `server.vars`, `test.vars` | what each process needs, and where from — committed |
-| `server.py` | the back end: the API and the page |
-| `www/index.html` | the front end: log in, see, add, tick off and remove TODOs |
-| `e2e_test.py` | the end-to-end test, with the dev/test login |
-| `seed.py` | the role, the database, the tables, the test user, its starter TODOs |
+| `server.vars` | what the server needs, and where from — dev and prod, committed |
+| `test-client.vars` | what the example client and the test need — dev only, committed |
+| `server.py` | the back end: the TODO API |
 | `passwords.py` | the salt, the pepper and the tokens |
-| `scripts/demo-store.sh` | the throwaway store in `.sandbox/` (fake values) |
+| `seed.py` | the dev database: the role, the tables, the test user, its starter TODOs |
+| `client/client.py`, `client/index.html` | the example client: the page, and its calls forwarded to the server |
+| `client/e2e_test.py` | the end-to-end test, with the dev/test login |
+| `scripts/lessons.sh` | the lessons behind the Justfile |
+| `scripts/db.sh` | the dev database: start, reset, status, stop |
 | `scripts/db-auth.sh` | make Postgres ask the app's role for its password |
-| `scripts/start-server.sh`, `stop-server.sh` | the server in the background, its log in `.tmp/` |
-| `.booth/` | the CodingBooth: Python, `psycopg` (`.booth/requirements.txt`), Postgres |
+| `scripts/client.sh` | the example client in the background |
+| `scripts/demo-store.sh` | the throwaway store in `.sandbox/` (fake values) |
+| `scripts/start-server.sh`, `stop-server.sh` | the server in the background, for `just demo` |
+| `.booth/` | the CodingBooth: Python, `psycopg`, Postgres, Folio 2.2.0; publishes 8080 and 8081 |
 
-Nothing here is a production setup: one booth, a dev/test database, fake demo values.
+Nothing here is a production setup: one booth, a dev database, fake demo values.

@@ -1,8 +1,8 @@
 """The end-to-end test: log in as the dev/test user, as the web page would, and walk the TODO API.
 
-Run it with what test.vars sets (just test), against a running server (just start):
+Run it with what test-client.vars sets (just test), against a running server (just server):
 
-    folio exec -s --vars test.vars -- python3 e2e_test.py
+    folio exec -s --vars test-client.vars -- python3 client/e2e_test.py
 
 This is where a dev/test password belongs in Folio: a test that logs in by itself, with no one
 typing it and no password in the test's code. It gets the server's address and the test login,
@@ -20,7 +20,7 @@ import urllib.request
 NEEDS = ["API_URL", "TEST_USER", "TEST_PASSWORD"]
 missing = [name for name in NEEDS if not os.environ.get(name)]
 if missing:
-    sys.exit(f"test: missing {', '.join(missing)}. Run it with: folio exec -s --vars test.vars -- python3 e2e_test.py")
+    sys.exit(f"test: missing {', '.join(missing)}. Run it with: folio exec -s --vars test-client.vars -- python3 client/e2e_test.py")
 
 api = os.environ["API_URL"].rstrip("/")
 user = os.environ["TEST_USER"]
@@ -42,7 +42,7 @@ def call(method, path, body=None, token=None):
         data = e.read()
         return e.code, json.loads(data) if data else None
     except urllib.error.URLError as e:
-        sys.exit(f"test: cannot reach {api}: {e.reason}. Is the server up? (just start)")
+        sys.exit(f"test: cannot reach {api}: {e.reason}. Is the server up? (just server, in another shell)")
 
 
 def check(what, ok):

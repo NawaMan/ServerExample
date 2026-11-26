@@ -1,11 +1,13 @@
-"""The back end: a small TODO list, as a JSON API over a Postgres database, and the page that uses it.
+"""The back end — what this project is: a small TODO list, as a JSON API over a Postgres database.
 Python's standard library + psycopg.
 
-Run it with what server.vars sets (just start):
+Run it with what server.vars sets, in the foreground, its log on the screen (just server):
 
     folio exec -s --vars server.vars -- python3 server.py
 
-    GET    /                  the web page (www/index.html)
+The same in prod: only where server.vars's values come from changes. The page that uses it is a
+client, somewhere else (in dev, client/).
+
     GET    /health            {"db": "ok"} when the database answers
     POST   /login             {"user": …, "password": …} -> {"token": …}, or 401
     GET    /me                -> {"user": …}
@@ -14,11 +16,12 @@ Run it with what server.vars sets (just start):
     POST   /todos/<id>/done   -> the TODO, done
     DELETE /todos/<id>        -> 204
 
-Everything but /, /health and /login needs `Authorization: Bearer <token>`, from /login.
+Everything but /health and /login needs `Authorization: Bearer <token>`, from /login.
 
 Its configuration is environment variables only, as a twelve-factor app's: it does not know or
-care that Folio put them there. It logs each request's method, path and status — never a body, a
-header, or any value it was given.
+care that Folio put them there. It logs each request's method, path and status; with
+LOG_LEVEL=debug (dev), also who logged in and what changed. Never a body, a header, a password, a
+token, or any value it was given.
 """
 
 import json
@@ -27,7 +30,6 @@ import os
 import re
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 
 import psycopg
 
@@ -35,7 +37,6 @@ from passwords import check_password, make_token, read_token
 
 NEEDS = ["PORT", "DB_HOST", "DB_NAME", "DB_USER", "DB_PASSWORD", "PASSWORD_PEPPER", "TOKEN_KEY"]
 SECRETS = ["DB_PASSWORD", "PASSWORD_PEPPER", "TOKEN_KEY"]
-PAGE = Path(__file__).parent / "www" / "index.html"
 ONE_TODO = re.compile(r"^/todos/(\d+)(/done)?$")
 
 missing = [name for name in NEEDS if not os.environ.get(name)]
@@ -99,13 +100,6 @@ class Api(BaseHTTPRequestHandler):
     # --- the routes ---
 
     def do_GET(self):
-        if self.path == "/":
-            page = PAGE.read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(page)))
-            self.end_headers()
-            return self.wfile.write(page)
         if self.path == "/health":
 
             def health(db):
@@ -136,7 +130,13 @@ class Api(BaseHTTPRequestHandler):
             if not title:
                 return self.reply(400, {"error": 'send {"title": …}'})
             sql = "INSERT INTO todos (owner, title) VALUES (%s, %s) RETURNING id, title, done"
-            return self.with_db(lambda db: (201, todo(db.execute(sql, (user, title)).fetchone())))
+
+            def add(db):
+                added = todo(db.execute(sql, (user, title)).fetchone())
+                log.debug("  %s added TODO %s", user, added["id"])
+                return 201, added
+
+            return self.with_db(add)
         match = ONE_TODO.match(self.path)
         if match and match[2]:
             user = self.user()
@@ -172,7 +172,9 @@ class Api(BaseHTTPRequestHandler):
         def check(db):
             row = db.execute("SELECT salt, hash FROM users WHERE name = %s", (user,)).fetchone()
             if not row or not check_password(password, bytes(row[0]), bytes(row[1]), env["PASSWORD_PEPPER"]):
+                log.debug("  login refused for %r", user)
                 return 401, {"error": "bad user or password"}
+            log.debug("  %s logged in (a token, not shown)", user)
             return 200, {"token": make_token(user, env["TOKEN_KEY"])}
 
         self.with_db(check)
@@ -180,5 +182,8 @@ class Api(BaseHTTPRequestHandler):
 
 log.info("database %s as %s at %s", env["DB_NAME"], env["DB_USER"], env["DB_HOST"])
 log.info("secrets: %s — given (not shown)", ", ".join(SECRETS))
-log.info("listening on :%s", env["PORT"])
-ThreadingHTTPServer(("0.0.0.0", int(env["PORT"])), Api).serve_forever()
+log.info("log level %s; listening on :%s — Ctrl-C stops it", log.getEffectiveLevel() == logging.DEBUG and "debug" or "info", env["PORT"])
+try:
+    ThreadingHTTPServer(("0.0.0.0", int(env["PORT"])), Api).serve_forever()
+except KeyboardInterrupt:
+    log.info("stopped")

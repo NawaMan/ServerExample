@@ -1,9 +1,9 @@
 <!doctype html>
 <!--
-  The front end: one page, no build step. Log in, then see, add, tick off and remove your TODOs,
-  through the API in server.py. The token lives in this page's memory only: reload, and you log in
-  again. A person types the password here; the end-to-end test (e2e_test.py) gets the dev/test one
-  from Folio instead.
+  The example client's page (dev only): one page, no build step. Log in, then see, add, tick off
+  and remove your TODOs. Its calls go to /api/… on the client (client.py), which forwards them to
+  the server. The token lives in this page's memory only: reload, and you log in again. A person
+  types the password here; the end-to-end test (e2e_test.py) gets the dev/test one from Folio.
 -->
 <html lang="en">
 <head>
@@ -102,7 +102,7 @@
 <body>
 	<main>
 		<h1>TODO</h1>
-		<p class="dim">ServerExample — a dev/test app. Its secrets come from Folio.</p>
+		<p class="dim">ServerExample's example client — dev only. <span id="hint"></span></p>
 
 		<form id="login">
 			<input id="user" placeholder="user" autocomplete="username" required />
@@ -132,7 +132,7 @@
 			const headers = {};
 			if (token) headers.Authorization = `Bearer ${token}`;
 			if (body !== undefined) headers['Content-Type'] = 'application/json';
-			const response = await fetch(path, {
+			const response = await fetch('/api' + path, {
 				method,
 				headers,
 				body: body === undefined ? undefined : JSON.stringify(body)
@@ -141,6 +141,15 @@
 			if (!response.ok) throw new Error(data?.error || data?.db || response.statusText);
 			return data;
 		}
+
+		// The dev hint: where the API is, and the test user's name (never its password).
+		fetch('/client-info')
+			.then((r) => r.json())
+			.then((info) => {
+				$('hint').textContent = `The API: ${info.api}. The dev/test user: ${info.testUser}.`;
+				$('user').value = info.testUser;
+			})
+			.catch(() => {});
 
 		function show(error) {
 			$('error').textContent = error ? String(error.message || error) : '';
