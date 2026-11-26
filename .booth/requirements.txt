@@ -1,0 +1,2 @@
+# The server talks to Postgres with psycopg (installed at booth build: python+pip).
+psycopg[binary]==3.2.10

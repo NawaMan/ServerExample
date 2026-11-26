@@ -1,0 +1,208 @@
+<!doctype html>
+<!--
+  The front end: one page, no build step. Log in, then see, add, tick off and remove your TODOs,
+  through the API in server.py. The token lives in this page's memory only: reload, and you log in
+  again. A person types the password here; the end-to-end test (e2e_test.py) gets the dev/test one
+  from Folio instead.
+-->
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<title>TODO · ServerExample</title>
+	<style>
+		:root {
+			--bg: #0d1117;
+			--panel: #161b22;
+			--line: #30363d;
+			--fg: #e6edf3;
+			--dim: #8b949e;
+			--accent: #7c9cff;
+			--bad: #ff6b6b;
+		}
+		body {
+			margin: 0;
+			padding: 32px 16px;
+			background: var(--bg);
+			color: var(--fg);
+			font: 17px/1.5 system-ui, sans-serif;
+		}
+		main {
+			max-width: 520px;
+			margin: 0 auto;
+		}
+		h1 {
+			margin: 0 0 4px;
+		}
+		.dim {
+			color: var(--dim);
+		}
+		form {
+			display: flex;
+			gap: 8px;
+			margin: 16px 0;
+		}
+		input {
+			flex: 1;
+			min-width: 0;
+			padding: 10px 12px;
+			border: 1px solid var(--line);
+			border-radius: 8px;
+			background: var(--panel);
+			color: var(--fg);
+			font: inherit;
+		}
+		button {
+			padding: 10px 16px;
+			border: 0;
+			border-radius: 8px;
+			background: var(--accent);
+			color: #0d1117;
+			font: inherit;
+			font-weight: 600;
+			cursor: pointer;
+		}
+		button.quiet {
+			padding: 4px 10px;
+			background: none;
+			color: var(--dim);
+			font-weight: 400;
+		}
+		ul {
+			margin: 0;
+			padding: 0;
+			list-style: none;
+		}
+		li {
+			display: flex;
+			align-items: center;
+			gap: 12px;
+			padding: 10px 12px;
+			border: 1px solid var(--line);
+			border-radius: 8px;
+			margin-bottom: 8px;
+			background: var(--panel);
+		}
+		li span {
+			flex: 1;
+		}
+		li.done span {
+			color: var(--dim);
+			text-decoration: line-through;
+		}
+		#error {
+			color: var(--bad);
+			min-height: 1.5em;
+		}
+		[hidden] {
+			display: none !important;
+		}
+	</style>
+</head>
+<body>
+	<main>
+		<h1>TODO</h1>
+		<p class="dim">ServerExample — a dev/test app. Its secrets come from Folio.</p>
+
+		<form id="login">
+			<input id="user" placeholder="user" autocomplete="username" required />
+			<input id="password" type="password" placeholder="password" autocomplete="current-password" required />
+			<button>Log in</button>
+		</form>
+
+		<section id="app" hidden>
+			<p class="dim">
+				Logged in as <b id="who"></b> · <button class="quiet" id="logout" type="button">log out</button>
+			</p>
+			<form id="add">
+				<input id="title" placeholder="What needs doing?" required />
+				<button>Add</button>
+			</form>
+			<ul id="list"></ul>
+		</section>
+
+		<p id="error"></p>
+	</main>
+
+	<script>
+		const $ = (id) => document.getElementById(id);
+		let token = null; // in memory only
+
+		async function api(method, path, body) {
+			const headers = {};
+			if (token) headers.Authorization = `Bearer ${token}`;
+			if (body !== undefined) headers['Content-Type'] = 'application/json';
+			const response = await fetch(path, {
+				method,
+				headers,
+				body: body === undefined ? undefined : JSON.stringify(body)
+			});
+			const data = response.status === 204 ? null : await response.json();
+			if (!response.ok) throw new Error(data?.error || data?.db || response.statusText);
+			return data;
+		}
+
+		function show(error) {
+			$('error').textContent = error ? String(error.message || error) : '';
+		}
+
+		async function refresh() {
+			const todos = await api('GET', '/todos');
+			$('list').replaceChildren(
+				...todos.map((t) => {
+					const li = document.createElement('li');
+					li.className = t.done ? 'done' : '';
+					const title = document.createElement('span');
+					title.textContent = t.title;
+					const done = document.createElement('button');
+					done.className = 'quiet';
+					done.textContent = t.done ? '✓' : 'done';
+					done.disabled = t.done;
+					done.onclick = () => api('POST', `/todos/${t.id}/done`).then(refresh).catch(show);
+					const remove = document.createElement('button');
+					remove.className = 'quiet';
+					remove.textContent = '✕';
+					remove.title = 'remove';
+					remove.onclick = () => api('DELETE', `/todos/${t.id}`).then(refresh).catch(show);
+					li.append(title, done, remove);
+					return li;
+				})
+			);
+		}
+
+		$('login').onsubmit = async (event) => {
+			event.preventDefault();
+			show();
+			try {
+				({ token } = await api('POST', '/login', { user: $('user').value, password: $('password').value }));
+				$('password').value = '';
+				$('who').textContent = (await api('GET', '/me')).user;
+				$('login').hidden = true;
+				$('app').hidden = false;
+				await refresh();
+			} catch (error) {
+				show(error);
+			}
+		};
+
+		$('add').onsubmit = async (event) => {
+			event.preventDefault();
+			show();
+			try {
+				await api('POST', '/todos', { title: $('title').value });
+				$('title').value = '';
+				await refresh();
+			} catch (error) {
+				show(error);
+			}
+		};
+
+		$('logout').onclick = () => {
+			token = null;
+			$('app').hidden = true;
+			$('login').hidden = false;
+			$('list').replaceChildren();
+		};
+	</script>
+</body>
+</html>

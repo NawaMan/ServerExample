@@ -1,0 +1,20 @@
+# syntax=codingbooth/boothfile:1
+# Configured by: booth config --no-tui --overwrite --port NEXT:10000 --expose +80:8080 --select python+pip/postgresql
+
+env APT_SNAPSHOT=20261023T000000Z
+
+arg PG_VERSION=latest
+arg PYTHON_VERSION=3.14.10
+
+setup postgresql --version ${PG_VERSION}
+env CB_PYENV_ROOT=/opt/pyenv
+env CB_PY_STABLE=/opt/python
+env CB_VENV_ROOT=/opt/venvs
+env PIP_CACHE_DIR=/opt/pip-cache
+env PIP_DISABLE_PIP_VERSION_CHECK=1
+env PYTHONUNBUFFERED=1
+env VIRTUAL_ENV=/opt/python
+env PATH=/usr/local/uv/bin:/usr/local/uv:/opt/pyenv/bin:/opt/python/bin:$PATH
+setup python ${PYTHON_VERSION}
+setup python-code-extension
+run --mount=type=bind,target=/tmp/ctx if [ -f /tmp/ctx/.booth/requirements.txt ]; then pip install -r /tmp/ctx/.booth/requirements.txt; else echo "Warning: .booth/requirements.txt not found -- skipping pip install"; fi

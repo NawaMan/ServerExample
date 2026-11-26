@@ -1,0 +1,7 @@
+# The demo store and its throwaway GPG key (scripts/demo-store.sh) — fake values, but never commit a store.
+.sandbox/
+# The server's log and pid.
+.tmp/
+__pycache__/
+# A .env never goes in git — that is the point of this example.
+.env
