@@ -84,17 +84,28 @@ class Api(BaseHTTPRequestHandler):
         return user
 
     def body(self):
+        """The request's JSON object; a ValueError when it is not one (then reply 400)."""
         length = int(self.headers.get("Content-Length", 0) or 0)
-        return json.loads(self.rfile.read(length) or b"{}")
+        body = json.loads(self.rfile.read(length) or b"{}")
+        if not isinstance(body, dict):
+            raise ValueError("not a JSON object")
+        return body
 
     def with_db(self, work):
-        """Run work(db) and reply with what it returns; a database that does not answer is a 503."""
+        """Run work(db) and reply with what it returns. A database that does not answer is a 503;
+        a token for a user no longer in the database (say, after just db-reset) a 401; any other
+        database error a 500, logged by its kind only (its message can hold a value)."""
         try:
             with database() as db:
                 status, body = work(db)
         except psycopg.OperationalError as e:
             # psycopg's message names the problem, never the password.
             status, body = 503, {"db": str(e).strip().splitlines()[-1]}
+        except psycopg.errors.ForeignKeyViolation:
+            status, body = 401, {"error": "no such user any more: log in again"}
+        except psycopg.Error as e:
+            log.error("  database error: %s", type(e).__name__)
+            status, body = 500, {"error": "database error"}
         self.reply(status, body)
 
     # --- the routes ---
