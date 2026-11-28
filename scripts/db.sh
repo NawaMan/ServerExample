@@ -21,14 +21,18 @@ pg() { sudo -u postgres "$PG_BIN/pg_ctl" -D "$PG_DATA" "$@"; }
 up() { pg_isready -q -h localhost; }
 
 start() {
-    if up; then
-        echo "db: Postgres is up."
-    else
-        pg -l /var/log/postgresql/postgresql.log start > /dev/null
-        for _ in $(seq 20); do up && break; sleep 0.5; done
+    if ! up; then
+        if pg status > /dev/null 2>&1; then
+            # Running, not answering yet: the booth starts it too, when the booth starts — and after
+            # a booth that was not stopped cleanly, it recovers first. A second start would fail.
+            echo "db: Postgres is starting (the booth starts it); waiting for it…"
+        else
+            pg -l /var/log/postgresql/postgresql.log start > /dev/null
+        fi
+        for _ in $(seq 60); do up && break; sleep 0.5; done
         up || { echo "db: Postgres did not start; see /var/log/postgresql/postgresql.log" >&2; exit 1; }
-        echo "db: Postgres started."
     fi
+    echo "db: Postgres is up."
     folio exec DB_USER=myapp/db/user -- scripts/db-auth.sh
 }
 
