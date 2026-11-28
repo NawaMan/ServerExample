@@ -33,11 +33,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import psycopg
 
-from passwords import check_password, make_token, read_token
+from passwords import check_password, make_token, new_salt, read_token
 
 NEEDS = ["PORT", "DB_HOST", "DB_NAME", "DB_USER", "DB_PASSWORD", "PASSWORD_PEPPER", "TOKEN_KEY"]
 SECRETS = ["DB_PASSWORD", "PASSWORD_PEPPER", "TOKEN_KEY"]
 ONE_TODO = re.compile(r"^/todos/(\d+)(/done)?$")
+NO_USER = (new_salt(), bytes(32))  # the salt and hash an unknown user's login is checked against
 
 missing = [name for name in NEEDS if not os.environ.get(name)]
 if missing:
@@ -182,7 +183,11 @@ class Api(BaseHTTPRequestHandler):
 
         def check(db):
             row = db.execute("SELECT salt, hash FROM users WHERE name = %s", (user,)).fetchone()
-            if not row or not check_password(password, bytes(row[0]), bytes(row[1]), env["PASSWORD_PEPPER"]):
+            # An unknown user is hashed too, against a stand-in, so that it takes as long as a wrong
+            # password: how long a refusal takes does not tell who has an account.
+            salt, stored = (bytes(row[0]), bytes(row[1])) if row else NO_USER
+            matches = check_password(password, salt, stored, env["PASSWORD_PEPPER"])
+            if not row or not matches:
                 log.debug("  login refused for %r", user)
                 return 401, {"error": "bad user or password"}
             log.debug("  %s logged in (a token, not shown)", user)
