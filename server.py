@@ -30,6 +30,7 @@ import os
 import re
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
 
 import psycopg
 
@@ -72,9 +73,14 @@ class Api(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def log_message(self, fmt, *args):  # the method, path and status only
-        log.info("%s %s -> %s", self.command, self.path, args[1] if len(args) > 1 else "")
+        log.info("%s %s -> %s", self.command, self.route, args[1] if len(args) > 1 else "")
 
     # --- what a request carries ---
+
+    @property
+    def route(self):
+        """The path, without its query string: /todos?x=1 is /todos. (Not logged: it can hold a value.)"""
+        return urlsplit(getattr(self, "path", "") or "").path
 
     def user(self):
         """The user the request's token was made for, or None (then it has replied 401)."""
@@ -112,26 +118,26 @@ class Api(BaseHTTPRequestHandler):
     # --- the routes ---
 
     def do_GET(self):
-        if self.path == "/health":
+        if self.route == "/health":
 
             def health(db):
                 db.execute("SELECT 1")
                 return 200, {"db": "ok"}
 
             return self.with_db(health)
-        if self.path == "/me":
+        if self.route == "/me":
             user = self.user()
             return user and self.reply(200, {"user": user})
-        if self.path == "/todos":
+        if self.route == "/todos":
             user = self.user()
             sql = "SELECT id, title, done FROM todos WHERE owner = %s ORDER BY id"
             return user and self.with_db(lambda db: (200, [todo(r) for r in db.execute(sql, (user,))]))
         self.reply(404, {"error": "not found"})
 
     def do_POST(self):
-        if self.path == "/login":
+        if self.route == "/login":
             return self.login()
-        if self.path == "/todos":
+        if self.route == "/todos":
             user = self.user()
             if not user:
                 return
@@ -149,7 +155,7 @@ class Api(BaseHTTPRequestHandler):
                 return 201, added
 
             return self.with_db(add)
-        match = ONE_TODO.match(self.path)
+        match = ONE_TODO.match(self.route)
         if match and match[2]:
             user = self.user()
             sql = "UPDATE todos SET done = true WHERE id = %s AND owner = %s RETURNING id, title, done"
@@ -162,7 +168,7 @@ class Api(BaseHTTPRequestHandler):
         self.reply(404, {"error": "not found"})
 
     def do_DELETE(self):
-        match = ONE_TODO.match(self.path)
+        match = ONE_TODO.match(self.route)
         if not match or match[2]:
             return self.reply(404, {"error": "not found"})
         user = self.user()
