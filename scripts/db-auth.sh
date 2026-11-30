@@ -13,7 +13,9 @@ set -euo pipefail
 hba=$(psql -d postgres -tAc 'SHOW hba_file')
 rule="host all $DB_USER all scram-sha-256"
 if ! sudo -u postgres grep -qxF "$rule" "$hba"; then
-    sudo -u postgres sh -c "{ printf '# ServerExample: %s logs in with its password\n%s\n' '$DB_USER' '$rule'; cat '$hba'; } > '$hba.new' && mv '$hba.new' '$hba'"
+    # The values go to sh as its arguments ($1 $2 $3), never into its code: a quote in one is safe.
+    sudo -u postgres sh -c '{ printf "# ServerExample: %s logs in with its password\n%s\n" "$1" "$2"; cat "$3"; } > "$3.new" && mv "$3.new" "$3"' \
+        sh "$DB_USER" "$rule" "$hba"
     psql -d postgres -qtAc 'SELECT pg_reload_conf()' > /dev/null
 fi
 echo "db-auth: $DB_USER needs its password over TCP ✅"
