@@ -198,7 +198,7 @@ class Api(BaseHTTPRequestHandler):
 
 log.info("database %s as %s at %s", env["DB_NAME"], env["DB_USER"], env["DB_HOST"])
 log.info("secrets: %s — given (not shown)", ", ".join(SECRETS))
-log.info("log level %s; listening on :%s — Ctrl-C stops it", log.getEffectiveLevel() == logging.DEBUG and "debug" or "info", env["PORT"])
+log.info("log level %s; listening on :%s — Ctrl-C stops it", logging.getLevelName(log.getEffectiveLevel()).lower(), env["PORT"])
 try:
     ThreadingHTTPServer(("0.0.0.0", int(env["PORT"])), Api).serve_forever()
 except KeyboardInterrupt:
