@@ -33,7 +33,7 @@ start() {
         up || { echo "db: Postgres did not start; see /var/log/postgresql/postgresql.log" >&2; exit 1; }
     fi
     echo "db: Postgres is up."
-    folio exec DB_USER=myapp/db/user -- scripts/db-auth.sh
+    folio exec DB_USER=@myapp/db/user -- scripts/db-auth.sh
 }
 
 seed() {
@@ -47,7 +47,7 @@ case ${1:-} in
     status)
         if ! up; then echo "db: Postgres is not running (just db-start)."; exit 0; fi
         echo "db: Postgres is up."
-        folio exec DB_NAME=myapp/db/name -- bash -c '
+        folio exec DB_NAME=@myapp/db/name -- bash -c '
             if [[ $(psql -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '\''$DB_NAME'\''") != 1 ]]; then
                 echo "db: no database $DB_NAME yet (just db-reset)."
             else

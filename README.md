@@ -20,6 +20,14 @@ file, and developed in a **[CodingBooth](https://codingbooth.io)**.
 
 You need Docker and [just](https://just.systems) on the host; the rest is in the booth.
 
+> **Until Folio 2.3.0 is released**, the vars files need `@{=…}`, which the booth's Folio 2.2.0
+> does not read. Copy `folio` from EnvFolio's `main` branch to `.folio-dev/folio` (gitignored),
+> on the host; the recipes put it first on the PATH (`scripts/sandbox.sh`):
+>
+> ```bash
+> mkdir -p .folio-dev && cp ../EnvFolio/folio .folio-dev/folio
+> ```
+
 ```bash
 ./booth              # shell 1: open the booth (the first time builds it: a few minutes)
 just booth           #   what is in it, and where on your host
@@ -53,20 +61,17 @@ ends with what to notice:
 # server.vars — the same in dev and prod
 LOG_LEVEL=${LOG_LEVEL:-info}
 PORT=8080
-DB_HOST=${DB_HOST:-@{myapp/db/host}}
-DB_NAME=@{myapp/db/name}
-DB_USER=@{myapp/db/user}
-DB_PASSWORD=@{myapp/db/password}
-PASSWORD_PEPPER=@{myapp/auth/pepper}
-TOKEN_KEY=@{myapp/auth/token-key}
+@{=@myapp/db/*}
+PASSWORD_PEPPER=@{@myapp/auth/pepper}
+TOKEN_KEY=@{@myapp/auth/token-key}
 ```
 
 ```bash
 # test-client.vars — dev only
 API_URL=${API_URL:-http://localhost:8080}
 CLIENT_PORT=8081
-TEST_USER=@{myapp/test-user/name}
-TEST_PASSWORD=@{myapp/test-user/password}
+TEST_USER=@{@myapp/test-user/name}
+TEST_PASSWORD=@{@myapp/test-user/password}
 ```
 
 Who runs with what:
@@ -82,20 +87,23 @@ folio exec -s --vars server.vars --vars test-client.vars -- python3 seed.py     
 takes both files: the database and the pepper to make the tables and hash the test user's
 password, and the test user to make.
 
-| Variable          | Server | Client & test | Seed | From the store             | Kind                              |
-| ----------------- | :----: | :-----------: | :--: | -------------------------- | --------------------------------- |
-| `LOG_LEVEL`       |   ✓    |               |  ·   | — (`info`)                 | a constant — yours wins when set  |
-| `PORT`            |   ✓    |               |  ·   | — (`8080`)                 | a constant                        |
-| `DB_HOST`         |   ✓    |               |  ✓   | `myapp/db/host`            | 📄 text — yours wins when set     |
-| `DB_NAME`         |   ✓    |               |  ✓   | `myapp/db/name`            | 📄 text                           |
-| `DB_USER`         |   ✓    |               |  ✓   | `myapp/db/user`            | 📄 text                           |
-| `DB_PASSWORD`     |   ✓    |               |  ✓   | `myapp/db/password`        | 🔑 secret                         |
-| `PASSWORD_PEPPER` |   ✓    |               |  ✓   | `myapp/auth/pepper`        | 🔑 secret                         |
-| `TOKEN_KEY`       |   ✓    |               |  ·   | `myapp/auth/token-key`     | 🔑 secret                         |
-| `API_URL`         |        |       ✓       |  ·   | — (`http://localhost:8080`) | a constant — yours wins when set |
-| `CLIENT_PORT`     |        |       ✓       |  ·   | — (`8081`)                 | a constant                        |
-| `TEST_USER`       |        |       ✓       |  ✓   | `myapp/test-user/name`     | 📄 text                           |
-| `TEST_PASSWORD`   |        |       ✓       |  ✓   | `myapp/test-user/password` | 🔑 secret                         |
+| Variable          | Server | Client & test | Seed | From the store              | Kind                              |
+| ----------------- | :----: | :-----------: | :--: | --------------------------- | --------------------------------- |
+| `LOG_LEVEL`       |   ✓    |               |  ·   | — (`info`)                  | a constant — yours wins when set  |
+| `PORT`            |   ✓    |               |  ·   | — (`8080`)                  | a constant                        |
+| `DB_HOST`         |   ✓    |               |  ✓   | `@myapp/db/host`            | 📄 text — yours wins when set     |
+| `DB_NAME`         |   ✓    |               |  ✓   | `@myapp/db/name`            | 📄 text — yours wins when set     |
+| `DB_USER`         |   ✓    |               |  ✓   | `@myapp/db/user`            | 📄 text — yours wins when set     |
+| `DB_PASSWORD`     |   ✓    |               |  ✓   | `@myapp/db/password`        | 🔑 secret — yours wins when set   |
+| `PASSWORD_PEPPER` |   ✓    |               |  ✓   | `@myapp/auth/pepper`        | 🔑 secret                         |
+| `TOKEN_KEY`       |   ✓    |               |  ·   | `@myapp/auth/token-key`     | 🔑 secret                         |
+| `API_URL`         |        |       ✓       |  ·   | — (`http://localhost:8080`) | a constant — yours wins when set  |
+| `CLIENT_PORT`     |        |       ✓       |  ·   | — (`8081`)                  | a constant                        |
+| `TEST_USER`       |        |       ✓       |  ✓   | `@myapp/test-user/name`     | 📄 text                           |
+| `TEST_PASSWORD`   |        |       ✓       |  ✓   | `@myapp/test-user/password` | 🔑 secret                         |
+
+The items are in a namespace, `@myapp`: a folder at the front whose name starts with `@`. It keeps
+them apart from your other projects' in your own store, and it is left off a variable's name.
 
 (· — given to the seed, which does not use it.)
 
@@ -149,16 +157,22 @@ app's role for it (the booth trusts local connections otherwise).
 
 ## Your environment first
 
-`LOG_LEVEL`, `DB_HOST` and `API_URL` take your environment's value when it is set:
-`DB_HOST=${DB_HOST:-@{myapp/db/host}}`. Point the server at another database for one run:
+`LOG_LEVEL`, `API_URL` and the four `DB_` variables take your environment's value when it is set.
+The first two say so the long way, `LOG_LEVEL=${LOG_LEVEL:-info}`. The `DB_` ones come from one
+line of `server.vars`, `@{=@myapp/db/*}` (Folio 2.3.0): for each item under `@myapp/db/`, the
+variable it names when it is set, else the item. `@myapp/db/host` names `DB_HOST` (the namespace
+left off, `/` as `_`, upper case), so `@{=@myapp/db/host}` alone would be
+`DB_HOST=${DB_HOST:-@{@myapp/db/host}}`, written once.
+
+Point the server at another database for one run:
 
 ```bash
 DB_HOST=db.test.internal folio exec -s --vars server.vars -- python3 server.py
 ```
 
-`just names` shows which one would be used (`[$DB_HOST]` or `[myapp/db/host(T)]`). From Folio
-2.3.0 (not released yet; see its CHANGELOG), the same line can be written
-`DB_HOST=@{=myapp/db/host}`. This example keeps the long form, which every Folio version reads.
+`just names` shows which one would be used (`[$DB_HOST]` or `@myapp/db/host(T)`). A secret still
+needs `-s`, even when its variable is set. And mind what your shell exports: an
+`export DB_HOST=…` left in `~/.bashrc` wins over the store too.
 
 ## In prod (later)
 
@@ -174,14 +188,14 @@ own on the prod side, or one file exported from it (`folio export -s --vars serv
 names, with your own values (`just own-store` lists them):
 
 ```bash
-folio insert text   -t localhost myapp/db/host
-folio insert text   -t myapp_dev myapp/db/name
-folio insert text   -t app       myapp/db/user
-folio insert secret              myapp/db/password
-folio insert secret              myapp/auth/pepper
-folio insert secret              myapp/auth/token-key
-folio insert text   -t alice     myapp/test-user/name
-folio insert secret              myapp/test-user/password
+folio insert text   -t localhost @myapp/db/host
+folio insert text   -t myapp_dev @myapp/db/name
+folio insert text   -t app       @myapp/db/user
+folio insert secret              @myapp/db/password
+folio insert secret              @myapp/auth/pepper
+folio insert secret              @myapp/auth/token-key
+folio insert text   -t alice     @myapp/test-user/name
+folio insert secret              @myapp/test-user/password
 ```
 
 Inside the booth, Folio's store lives in the container unless the booth is set up otherwise; see
@@ -204,6 +218,6 @@ CodingBooth's `envfolio` setup for keeping it, or for using the host's store.
 | `scripts/client.sh` | the example client in the background |
 | `scripts/demo-store.sh` | the throwaway store in `.sandbox/` (fake values) |
 | `scripts/start-server.sh`, `stop-server.sh` | the server in the background, for `just demo` |
-| `.booth/` | the CodingBooth: Python, `psycopg`, Postgres, Folio 2.2.0; publishes 8080 and 8081 |
+| `.booth/` | the CodingBooth: Python, `psycopg`, Postgres, Folio 2.2.0 (`.folio-dev/` until 2.3.0); publishes 8080 and 8081 |
 
 Nothing here is a production setup: one booth, a dev database, fake demo values.

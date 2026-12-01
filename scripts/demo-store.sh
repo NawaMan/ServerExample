@@ -9,6 +9,7 @@
 # values, never for real ones. With your own store, insert the same names instead (README).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/sandbox.sh # for the folio it uses (.folio-dev, until Folio 2.3.0)
 
 SANDBOX=$PWD/.sandbox
 if [[ -d $SANDBOX/store ]]; then
@@ -26,14 +27,14 @@ folio init --key demo@example.com < /dev/null > /dev/null
 text()   { folio insert text -t "$2" "$1" < /dev/null > /dev/null; }
 secret() { printf '%s\n%s\n' "$2" "$2" | folio insert secret "$1" > /dev/null; }
 
-text   myapp/db/host            localhost
-text   myapp/db/name            myapp_dev
-text   myapp/db/user            app
-secret myapp/db/password        DEMO-db-password-0000
-secret myapp/auth/pepper        DEMO-pepper-0000
-secret myapp/auth/token-key     DEMO-token-key-0000
-text   myapp/test-user/name     alice
-secret myapp/test-user/password hunter2
+text   @myapp/db/host            localhost
+text   @myapp/db/name            myapp_dev
+text   @myapp/db/user            app
+secret @myapp/db/password        DEMO-db-password-0000
+secret @myapp/auth/pepper        DEMO-pepper-0000
+secret @myapp/auth/token-key     DEMO-token-key-0000
+text   @myapp/test-user/name     alice
+secret @myapp/test-user/password hunter2
 
 echo "demo-store: a throwaway store in .sandbox/, with fake values:"
-folio ls myapp
+folio ls @myapp

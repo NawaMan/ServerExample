@@ -3,5 +3,7 @@
 # The server's log and pid.
 .tmp/
 __pycache__/
+# Folio from EnvFolio's main branch, until 2.3.0 (@{=…}) is released: scripts/sandbox.sh puts it first on the PATH.
+.folio-dev/
 # A .env never goes in git — that is the point of this example.
 .env

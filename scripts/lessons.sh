@@ -27,8 +27,13 @@ host_url() { printf 'http://localhost:%s/' "$(( ${BOOTH_HOST_PORT:-10000} + $1 )
 server_up() { curl -fsS http://localhost:8080/health > /dev/null 2>&1; }
 need_store() {
     source scripts/sandbox.sh # again: a lesson before this one (setup) may have just made it
-    folio ls myapp > /dev/null 2>&1 && return 0
-    say "There is no store with the items under myapp/ yet. Make the demo one first:  just setup"
+    if ! folio check vars server.vars test-client.vars > /dev/null 2>&1; then
+        say "This folio ($(folio version)) cannot read the vars files: they use @{=…}, from Folio 2.3.0."
+        say "Until it is released, copy EnvFolio's folio (its main branch) to .folio-dev/folio, on the host."
+        exit 1
+    fi
+    folio ls @myapp > /dev/null 2>&1 && return 0
+    say "There is no store with the items under @myapp/ yet. Make the demo one first:  just setup"
     exit 1
 }
 need_server() {
@@ -142,13 +147,13 @@ l_store() {
     title "What is in the store"
     say "Names, never values. On a screen that draws them, 📄 is a text (plain, signed), 🔑 a secret"
     say "(encrypted); in a pipe, (T) and (S):"
-    run 'folio ls myapp'
+    run 'folio ls @myapp'
     say ""
     say "A text can be shown as it is:"
-    run 'folio show text myapp/db/name'
+    run 'folio show text @myapp/db/name'
     say ""
     say "Of a secret, folio info tells everything but its value:"
-    run 'folio info myapp/db/password'
+    run 'folio info @myapp/db/password'
     note "folio show secret <name> would print the value — on your screen. The server never needs that."
 }
 
@@ -197,10 +202,10 @@ l_no-secrets() {
 l_typo() {
     need_store
     title "A typo"
-    say "A copy of server.vars with db/password typed db/pasword:"
+    say "A copy of server.vars with auth/pepper typed auth/peper:"
     mkdir -p .tmp
-    sed 's|@{myapp/db/password}|@{myapp/db/pasword}|' server.vars > .tmp/typo.vars
-    run 'grep pasword .tmp/typo.vars'
+    sed 's|@{@myapp/auth/pepper}|@{@myapp/auth/peper}|' server.vars > .tmp/typo.vars
+    run 'grep peper .tmp/typo.vars'
     run 'folio exec -s --names --vars .tmp/typo.vars'
     note "Everything stops before anything is read, saying the file and the line."
 }
@@ -208,9 +213,10 @@ l_typo() {
 l_env-first() {
     need_store
     title "Your environment first"
-    say "server.vars says DB_HOST=\${DB_HOST:-@{myapp/db/host}}: yours, when it is set, else the store's."
-    run 'folio exec -s --names --vars server.vars | grep DB_HOST'
-    run 'DB_HOST=127.0.0.1 folio exec -s --names --vars server.vars | grep DB_HOST'
+    say "server.vars says @{=@myapp/db/*}: for each item under @myapp/db/, the variable it names"
+    say "(@myapp/db/host is DB_HOST: the namespace left off, upper case, / as _) when it is set, else the store's."
+    run 'folio exec -s --names --vars server.vars | grep DB_'
+    run 'DB_HOST=127.0.0.1 folio exec -s --names --vars server.vars | grep DB_'
     say ""
     say "The same for the test's API_URL, for one run:"
     if server_up; then
@@ -218,7 +224,8 @@ l_env-first() {
     else
         say "(just server, in another shell, to run it)"
     fi
-    note "From Folio 2.3.0 the line can be written DB_HOST=@{=myapp/db/host}: the same thing, once."
+    note "@{=@myapp/db/host} is \${DB_HOST:-@{@myapp/db/host}}, written once; the folder's * does it for all four."
+    note "Mind what your shell exports: an export DB_HOST=… left in ~/.bashrc wins over the store too."
 }
 
 l_elsewhere() {
@@ -241,14 +248,14 @@ l_own-store() {
     title "With your own store"
     say "just clean removes the demo store; from then on the recipes use yours. Put in the same names:"
     say ""
-    say "  folio insert text   -t localhost myapp/db/host"
-    say "  folio insert text   -t myapp_dev myapp/db/name"
-    say "  folio insert text   -t app       myapp/db/user"
-    say "  folio insert secret              myapp/db/password"
-    say "  folio insert secret              myapp/auth/pepper"
-    say "  folio insert secret              myapp/auth/token-key"
-    say "  folio insert text   -t alice     myapp/test-user/name"
-    say "  folio insert secret              myapp/test-user/password"
+    say "  folio insert text   -t localhost @myapp/db/host"
+    say "  folio insert text   -t myapp_dev @myapp/db/name"
+    say "  folio insert text   -t app       @myapp/db/user"
+    say "  folio insert secret              @myapp/db/password"
+    say "  folio insert secret              @myapp/auth/pepper"
+    say "  folio insert secret              @myapp/auth/token-key"
+    say "  folio insert text   -t alice     @myapp/test-user/name"
+    say "  folio insert secret              @myapp/test-user/password"
     say ""
     note "Inside the booth the store lives in the container unless the booth keeps it: see CodingBooth's envfolio setup."
 }
