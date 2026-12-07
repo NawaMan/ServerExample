@@ -32,8 +32,8 @@ need_store() {
         say "Until it is released, copy EnvFolio's folio (its main branch) to .folio-dev/folio, on the host."
         exit 1
     fi
-    folio ls @myapp > /dev/null 2>&1 && return 0
-    say "There is no store with the items under @myapp/ yet. Make the demo one first:  just setup"
+    folio ls @myapp > /dev/null 2>&1 && folio info company/support-email > /dev/null 2>&1 && return 0
+    say "There is no store with the items under @myapp/ and company/support-email yet. Make the demo one first:  just setup"
     exit 1
 }
 need_server() {
@@ -81,7 +81,7 @@ l_db-reset() {
     title "Back to the save point"
     say "Drop the app's database, then seed it again: the tables, the test user, its starter TODOs."
     run 'scripts/db.sh reset'
-    note "The seed takes both files: folio exec -s --vars server.vars --vars test-client.vars -- python3 seed.py --reset"
+    note "The seed takes both files: folio exec -s --use @myapp --vars server.vars --vars test-client.vars -- python3 seed.py --reset"
     note "The users table holds a salt and a hash for the test user — never its password (passwords.py)."
 }
 
@@ -107,9 +107,9 @@ l_server() {
     if ! pg_isready -q -h localhost; then say "(The dev database is not up: just db-start, or the server answers 503.)"; fi
     say ""
     say "Open a second shell for the client and the test: ./booth again (or just shell), from the host."
-    show 'LOG_LEVEL=debug folio exec -s --vars server.vars -- python3 server.py'
+    show 'LOG_LEVEL=debug folio exec -s --use @myapp --vars server.vars -- python3 server.py'
     echo
-    LOG_LEVEL=debug exec folio exec -s --vars server.vars -- python3 server.py
+    LOG_LEVEL=debug exec folio exec -s --use @myapp --vars server.vars -- python3 server.py
 }
 
 # --- 4 · the example client (dev only) -------------------------------------------------------
@@ -136,7 +136,7 @@ l_test() {
     title "The end-to-end test"
     say "It logs in with the dev/test password from the store — no one types it, it is not in the code —"
     say "and walks the TODO API. Watch the server's shell: each request shows there."
-    run 'folio exec -s --vars test-client.vars -- python3 client/e2e_test.py'
+    run 'folio exec -s --use @myapp --vars test-client.vars -- python3 client/e2e_test.py'
     note "In CI it would do the same: the test login from Folio, not from a file in the repository."
 }
 
@@ -147,7 +147,7 @@ l_store() {
     title "What is in the store"
     say "Names, never values. On a screen that draws them, 📄 is a text (plain, signed), 🔑 a secret"
     say "(encrypted); in a pipe, (T) and (S):"
-    run 'folio ls @myapp'
+    run 'folio ls'
     say ""
     say "A text can be shown as it is:"
     run 'folio show text @myapp/db/name'
@@ -161,6 +161,7 @@ l_vars() {
     title "The vars files"
     say "What each process needs, by its own names, and where each value comes from."
     say "@{name} is an item of the store, \${NAME} a variable of your environment, :- a fallback."
+    say "They name no namespace: the runs pick it, with --use @myapp (where this project's items are)."
     run 'cat server.vars'
     run 'cat test-client.vars'
     note "No value in them, so they are committed with the code — unlike a .env."
@@ -179,13 +180,13 @@ l_names() {
     say "Against the store, still reading no value: [name(S)] a secret, [name(T)] a text."
     say ""
     say "The server:"
-    run 'folio exec -s --names --vars server.vars'
+    run 'folio exec -s --use @myapp --names --vars server.vars'
     say ""
     say "The example client and the test:"
-    run 'folio exec -s --names --vars test-client.vars'
+    run 'folio exec -s --use @myapp --names --vars test-client.vars'
     say ""
     say "The seed takes both files, the later one winning where they overlap:"
-    run 'folio exec -s --names --vars server.vars --vars test-client.vars'
+    run 'folio exec -s --use @myapp --names --vars server.vars --vars test-client.vars'
     note "The client never gets DB_PASSWORD, PASSWORD_PEPPER or TOKEN_KEY; the server never gets TEST_PASSWORD."
 }
 
@@ -194,9 +195,10 @@ l_names() {
 l_no-secrets() {
     need_store
     title "Secrets only when you ask"
-    say "Without -s (--secrets), a vars file that names a secret is refused, before anything runs:"
-    run 'folio exec --vars server.vars -- python3 server.py'
+    say "Without -s (--secrets), a vars file that names a secret stops, before anything runs:"
+    run 'folio exec --use @myapp --vars server.vars -- python3 server.py'
     note "Texts load by default; a secret always needs -s, so it never goes out by accident."
+    note "With --use, Folio leaves the namespace's secrets out before it reads the file, so it says the item is not in the store."
 }
 
 l_typo() {
@@ -204,27 +206,27 @@ l_typo() {
     title "A typo"
     say "A copy of server.vars with auth/pepper typed auth/peper:"
     mkdir -p .tmp
-    sed 's|@{@myapp/auth/pepper}|@{@myapp/auth/peper}|' server.vars > .tmp/typo.vars
+    sed 's|@{auth/pepper}|@{auth/peper}|' server.vars > .tmp/typo.vars
     run 'grep peper .tmp/typo.vars'
-    run 'folio exec -s --names --vars .tmp/typo.vars'
+    run 'folio exec -s --use @myapp --names --vars .tmp/typo.vars'
     note "Everything stops before anything is read, saying the file and the line."
 }
 
 l_env-first() {
     need_store
     title "Your environment first"
-    say "server.vars says @{=@myapp/db/*}: for each item under @myapp/db/, the variable it names"
-    say "(@myapp/db/host is DB_HOST: the namespace left off, upper case, / as _) when it is set, else the store's."
-    run 'folio exec -s --names --vars server.vars | grep DB_'
-    run 'DB_HOST=127.0.0.1 folio exec -s --names --vars server.vars | grep DB_'
+    say "server.vars says @{=db/*}: for each item under db/, the variable it names"
+    say "(db/host is DB_HOST: upper case, / as _) when it is set, else the store's."
+    run 'folio exec -s --use @myapp --names --vars server.vars | sed "/^Only for/q" | grep DB_'
+    run 'DB_HOST=db.test.internal folio exec -s --use @myapp --names --vars server.vars | sed "/^Only for/q" | grep DB_'
     say ""
     say "The same for the test's API_URL, for one run:"
     if server_up; then
-        run 'API_URL=http://127.0.0.1:8080 folio exec -s --vars test-client.vars -- python3 client/e2e_test.py | tail -1'
+        run 'API_URL=http://127.0.0.1:8080 folio exec -s --use @myapp --vars test-client.vars -- python3 client/e2e_test.py | tail -1'
     else
         say "(just server, in another shell, to run it)"
     fi
-    note "@{=@myapp/db/host} is \${DB_HOST:-@{@myapp/db/host}}, written once; the folder's * does it for all four."
+    note "@{=db/host} is \${DB_HOST:-@{db/host}}, written once; the folder's * does it for all four."
     note "Mind what your shell exports: an export DB_HOST=… left in ~/.bashrc wins over the store too."
 }
 
@@ -236,7 +238,8 @@ l_elsewhere() {
     say "(here a demo one). Then exec --from runs with that file: no store, no keyring needed."
     say "That is also how prod can get server.vars's values: a file of its own, made from its own store."
     mkdir -p .tmp
-    run "folio export -q -s --vars test-client.vars -o .tmp/test-client.folio --file-passphrase-stdin < <(printf 'demo-export-pass\n')"
+    rm -f .tmp/test-client.folio # a new one each time: export does not overwrite a file
+    run "folio export -q -s --use @myapp --vars test-client.vars -o .tmp/test-client.folio --file-passphrase-stdin < <(printf 'demo-export-pass\n')"
     run 'ls -l .tmp/test-client.folio'
     say ""
     say "Now with an empty store folder and an empty GPG home — as on a CI runner:"
@@ -256,6 +259,7 @@ l_own-store() {
     say "  folio insert secret              @myapp/auth/token-key"
     say "  folio insert text   -t alice     @myapp/test-user/name"
     say "  folio insert secret              @myapp/test-user/password"
+    say "  folio insert text   -t you@example.com company/support-email   # shared by your projects: outside @myapp"
     say ""
     note "Inside the booth the store lives in the container unless the booth keeps it: see CodingBooth's envfolio setup."
 }

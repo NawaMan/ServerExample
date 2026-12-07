@@ -12,7 +12,7 @@ if [[ -f .tmp/server.pid ]] && kill -0 "$(cat .tmp/server.pid)" 2>/dev/null; the
     exit 0
 fi
 
-folio exec -s --vars server.vars -- python3 server.py > .tmp/server.log 2>&1 &
+folio exec -s --use @myapp --vars server.vars -- python3 server.py > .tmp/server.log 2>&1 &
 echo $! > .tmp/server.pid
 
 for _ in $(seq 20); do

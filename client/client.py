@@ -2,7 +2,7 @@
 
 Run it with what test-client.vars sets (just client-start runs it in the background):
 
-    folio exec -s --vars test-client.vars -- python3 client/client.py
+    folio exec -s --use @myapp --vars test-client.vars -- python3 client/client.py
 
     GET  /              the page (client/index.html)
     GET  /client-info   {"api": API_URL, "testUser": TEST_USER} — for the page's dev hint
@@ -29,7 +29,7 @@ missing = [name for name in NEEDS if not os.environ.get(name)]
 if missing:
     sys.exit(
         f"client: missing {', '.join(missing)}. Run it with:"
-        " folio exec -s --vars test-client.vars -- python3 client/client.py"
+        " folio exec -s --use @myapp --vars test-client.vars -- python3 client/client.py"
     )
 
 env = os.environ

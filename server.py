@@ -3,7 +3,7 @@ Python's standard library + psycopg.
 
 Run it with what server.vars sets, in the foreground, its log on the screen (just server):
 
-    folio exec -s --vars server.vars -- python3 server.py
+    folio exec -s --use @myapp --vars server.vars -- python3 server.py
 
 The same in prod: only where server.vars's values come from changes. The page that uses it is a
 client, somewhere else (in dev, client/).
@@ -36,14 +36,14 @@ import psycopg
 
 from passwords import check_password, make_token, new_salt, read_token
 
-NEEDS = ["PORT", "DB_HOST", "DB_NAME", "DB_USER", "DB_PASSWORD", "PASSWORD_PEPPER", "TOKEN_KEY"]
+NEEDS = ["PORT", "DB_HOST", "DB_NAME", "DB_USER", "DB_PASSWORD", "PASSWORD_PEPPER", "TOKEN_KEY", "SUPPORT_EMAIL"]
 SECRETS = ["DB_PASSWORD", "PASSWORD_PEPPER", "TOKEN_KEY"]
 ONE_TODO = re.compile(r"^/todos/(\d+)(/done)?$")
 NO_USER = (new_salt(), bytes(32))  # the salt and hash an unknown user's login is checked against
 
 missing = [name for name in NEEDS if not os.environ.get(name)]
 if missing:
-    sys.exit(f"server: missing {', '.join(missing)}. Run it with: folio exec -s --vars server.vars -- python3 server.py")
+    sys.exit(f"server: missing {', '.join(missing)}. Run it with: folio exec -s --use @myapp --vars server.vars -- python3 server.py")
 
 env = os.environ
 logging.basicConfig(level=env.get("LOG_LEVEL", "info").upper(), format="server: %(message)s")
@@ -101,18 +101,19 @@ class Api(BaseHTTPRequestHandler):
     def with_db(self, work):
         """Run work(db) and reply with what it returns. A database that does not answer is a 503;
         a token for a user no longer in the database (say, after just db-reset) a 401; any other
-        database error a 500, logged by its kind only (its message can hold a value)."""
+        database error a 500, logged by its kind only (its message can hold a value). A 503 or a 500
+        also says whom to ask: SUPPORT_EMAIL."""
         try:
             with database() as db:
                 status, body = work(db)
         except psycopg.OperationalError as e:
             # psycopg's message names the problem, never the password.
-            status, body = 503, {"db": str(e).strip().splitlines()[-1]}
+            status, body = 503, {"db": str(e).strip().splitlines()[-1], "support": env["SUPPORT_EMAIL"]}
         except psycopg.errors.ForeignKeyViolation:
             status, body = 401, {"error": "no such user any more: log in again"}
         except psycopg.Error as e:
             log.error("  database error: %s", type(e).__name__)
-            status, body = 500, {"error": "database error"}
+            status, body = 500, {"error": "database error", "support": env["SUPPORT_EMAIL"]}
         self.reply(status, body)
 
     # --- the routes ---

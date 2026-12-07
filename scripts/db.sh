@@ -37,7 +37,7 @@ start() {
 }
 
 seed() {
-    folio exec -s --vars server.vars --vars test-client.vars -- python3 seed.py "$@"
+    folio exec -s --use @myapp --vars server.vars --vars test-client.vars -- python3 seed.py "$@"
 }
 
 case ${1:-} in

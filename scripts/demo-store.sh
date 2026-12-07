@@ -35,6 +35,7 @@ secret @myapp/auth/pepper        DEMO-pepper-0000
 secret @myapp/auth/token-key     DEMO-token-key-0000
 text   @myapp/test-user/name     alice
 secret @myapp/test-user/password hunter2
+text   company/support-email     support@example.com   # shared by all your projects: outside @myapp
 
 echo "demo-store: a throwaway store in .sandbox/, with fake values:"
-folio ls @myapp
+folio ls

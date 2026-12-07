@@ -61,29 +61,31 @@ ends with what to notice:
 # server.vars — the same in dev and prod
 LOG_LEVEL=${LOG_LEVEL:-info}
 PORT=8080
-@{=@myapp/db/*}
-PASSWORD_PEPPER=@{@myapp/auth/pepper}
-TOKEN_KEY=@{@myapp/auth/token-key}
+@{=db/*}
+PASSWORD_PEPPER=@{auth/pepper}
+TOKEN_KEY=@{auth/token-key}
+SUPPORT_EMAIL=@{company/support-email}
 ```
 
 ```bash
 # test-client.vars — dev only
 API_URL=${API_URL:-http://localhost:8080}
 CLIENT_PORT=8081
-TEST_USER=@{@myapp/test-user/name}
-TEST_PASSWORD=@{@myapp/test-user/password}
+TEST_USER=@{test-user/name}
+TEST_PASSWORD=@{test-user/password}
 ```
 
 Who runs with what:
 
 ```bash
-folio exec -s --vars server.vars                       -- python3 server.py           # the server
-folio exec -s --vars test-client.vars                  -- python3 client/client.py    # the example client
-folio exec -s --vars test-client.vars                  -- python3 client/e2e_test.py  # the test
-folio exec -s --vars server.vars --vars test-client.vars -- python3 seed.py            # the dev database's seed
+folio exec -s --use @myapp --vars server.vars                         -- python3 server.py           # the server
+folio exec -s --use @myapp --vars test-client.vars                    -- python3 client/client.py    # the example client
+folio exec -s --use @myapp --vars test-client.vars                    -- python3 client/e2e_test.py  # the test
+folio exec -s --use @myapp --vars server.vars --vars test-client.vars -- python3 seed.py            # the dev database's seed
 ```
 
-`-s` (`--secrets`) is needed because the files name secrets; without it, Folio refuses. The seed
+`--use @myapp` says where this project's items are in the store; the files do not (see below).
+`-s` (`--secrets`) is needed because the files name secrets; without it, Folio stops. The seed
 takes both files: the database and the pepper to make the tables and hash the test user's
 password, and the test user to make.
 
@@ -97,13 +99,19 @@ password, and the test user to make.
 | `DB_PASSWORD`     |   ✓    |               |  ✓   | `@myapp/db/password`        | 🔑 secret — yours wins when set   |
 | `PASSWORD_PEPPER` |   ✓    |               |  ✓   | `@myapp/auth/pepper`        | 🔑 secret                         |
 | `TOKEN_KEY`       |   ✓    |               |  ·   | `@myapp/auth/token-key`     | 🔑 secret                         |
+| `SUPPORT_EMAIL`   |   ✓    |               |  ·   | `company/support-email`     | 📄 text — outside `@myapp`        |
 | `API_URL`         |        |       ✓       |  ·   | — (`http://localhost:8080`) | a constant — yours wins when set  |
 | `CLIENT_PORT`     |        |       ✓       |  ·   | — (`8081`)                  | a constant                        |
 | `TEST_USER`       |        |       ✓       |  ✓   | `@myapp/test-user/name`     | 📄 text                           |
 | `TEST_PASSWORD`   |        |       ✓       |  ✓   | `@myapp/test-user/password` | 🔑 secret                         |
 
-The items are in a namespace, `@myapp`: a folder at the front whose name starts with `@`. It keeps
-them apart from your other projects' in your own store, and it is left off a variable's name.
+In the store, this project's items are in a namespace, `@myapp`: a folder at the front whose name
+starts with `@`, which keeps them apart from your other projects'. The vars files do not name it:
+they say `@{db/host}`, and whoever runs them picks the namespace with `--use @myapp`, which reads
+`@myapp/db/host` for it. So the same files work with another namespace, or with a store or a
+`.folio` file that has none. `company/support-email` is outside it: it is the same for all your
+projects, so there is one of it, and `--use` leaves it as it is. (`--use` is experimental in
+Folio: it may change.)
 
 (· — given to the seed, which does not use it.)
 
@@ -159,26 +167,27 @@ app's role for it (the booth trusts local connections otherwise).
 
 `LOG_LEVEL`, `API_URL` and the four `DB_` variables take your environment's value when it is set.
 The first two say so the long way, `LOG_LEVEL=${LOG_LEVEL:-info}`. The `DB_` ones come from one
-line of `server.vars`, `@{=@myapp/db/*}` (Folio 2.3.0): for each item under `@myapp/db/`, the
-variable it names when it is set, else the item. `@myapp/db/host` names `DB_HOST` (the namespace
-left off, `/` as `_`, upper case), so `@{=@myapp/db/host}` alone would be
-`DB_HOST=${DB_HOST:-@{@myapp/db/host}}`, written once.
+line of `server.vars`, `@{=db/*}` (Folio 2.3.0): for each item under `db/`, the variable it names
+when it is set, else the item. `db/host` names `DB_HOST` (`/` as `_`, upper case), so
+`@{=db/host}` alone would be `DB_HOST=${DB_HOST:-@{db/host}}`, written once.
 
 Point the server at another database for one run:
 
 ```bash
-DB_HOST=db.test.internal folio exec -s --vars server.vars -- python3 server.py
+DB_HOST=db.test.internal folio exec -s --use @myapp --vars server.vars -- python3 server.py
 ```
 
-`just names` shows which one would be used (`[$DB_HOST]` or `@myapp/db/host(T)`). A secret still
+`just names` shows which one would be used (`[$DB_HOST]` or `db/host(T)`). A secret still
 needs `-s`, even when its variable is set. And mind what your shell exports: an
 `export DB_HOST=…` left in `~/.bashrc` wins over the store too.
 
 ## In prod (later)
 
 The server runs with the same `server.vars`; its values come from somewhere else — a store of its
-own on the prod side, or one file exported from it (`folio export -s --vars server.vars`, then
-`folio exec -s --from prod.folio --vars server.vars -- python3 server.py`, with no store there:
+own on the prod side, or one file exported from it (`folio export -s --use @myapp --vars server.vars -o prod.folio`,
+then `folio exec -s --from prod.folio --vars server.vars -- python3 server.py`, with no store and
+no `--use` there: the export takes the namespace off. A prod store with no namespace needs no
+`--use` either.
 `just elsewhere` shows how that works with the test's file). Prod has no test user, and no
 `test-client.vars`.
 
@@ -196,6 +205,7 @@ folio insert secret              @myapp/auth/pepper
 folio insert secret              @myapp/auth/token-key
 folio insert text   -t alice     @myapp/test-user/name
 folio insert secret              @myapp/test-user/password
+folio insert text   -t you@example.com company/support-email
 ```
 
 Inside the booth, Folio's store lives in the container unless the booth is set up otherwise; see

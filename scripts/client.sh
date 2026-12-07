@@ -13,7 +13,7 @@ running() { [[ -f .tmp/client.pid ]] && kill -0 "$(cat .tmp/client.pid)" 2>/dev/
 case ${1:-} in
     start)
         if running; then echo "client: already running (just client-stop)."; exit 0; fi
-        folio exec -s --vars test-client.vars -- python3 client/client.py > .tmp/client.log 2>&1 &
+        folio exec -s --use @myapp --vars test-client.vars -- python3 client/client.py > .tmp/client.log 2>&1 &
         echo $! > .tmp/client.pid
         for _ in $(seq 20); do
             curl -fsS http://localhost:8081/client-info > /dev/null 2>&1 && { echo "client: up on :8081 (log: .tmp/client.log)"; exit 0; }
