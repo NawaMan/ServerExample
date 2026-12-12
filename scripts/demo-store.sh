@@ -9,7 +9,7 @@
 # values, never for real ones. With your own store, insert the same names instead (README).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-source scripts/sandbox.sh # for the folio it uses (.folio-dev, until Folio 2.3.0)
+source scripts/sandbox.sh
 
 SANDBOX=$PWD/.sandbox
 if [[ -d $SANDBOX/store ]]; then

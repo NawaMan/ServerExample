@@ -20,14 +20,6 @@ file, and developed in a **[CodingBooth](https://codingbooth.io)**.
 
 You need Docker and [just](https://just.systems) on the host; the rest is in the booth.
 
-> **Until Folio 2.3.0 is released**, the vars files need `@{=…}`, which the booth's Folio 2.2.0
-> does not read. Copy `folio` from EnvFolio's `main` branch to `.folio-dev/folio` (gitignored),
-> on the host; the recipes put it first on the PATH (`scripts/sandbox.sh`):
->
-> ```bash
-> mkdir -p .folio-dev && cp ../EnvFolio/folio .folio-dev/folio
-> ```
-
 ```bash
 ./booth              # shell 1: open the booth (the first time builds it: a few minutes)
 just booth           #   what is in it, and where on your host
@@ -228,6 +220,6 @@ CodingBooth's `envfolio` setup for keeping it, or for using the host's store.
 | `scripts/client.sh` | the example client in the background |
 | `scripts/demo-store.sh` | the throwaway store in `.sandbox/` (fake values) |
 | `scripts/start-server.sh`, `stop-server.sh` | the server in the background, for `just demo` |
-| `.booth/` | the CodingBooth: Python, `psycopg`, Postgres, Folio 2.2.0 (`.folio-dev/` until 2.3.0); publishes 8080 and 8081 |
+| `.booth/` | the CodingBooth: Python, `psycopg`, Postgres, Folio 2.3.0; publishes 8080 and 8081 |
 
 Nothing here is a production setup: one booth, a dev database, fake demo values.

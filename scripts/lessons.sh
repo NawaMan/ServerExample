@@ -28,8 +28,7 @@ server_up() { curl -fsS http://localhost:8080/health > /dev/null 2>&1; }
 need_store() {
     source scripts/sandbox.sh # again: a lesson before this one (setup) may have just made it
     if ! folio check vars server.vars test-client.vars > /dev/null 2>&1; then
-        say "This folio ($(folio version)) cannot read the vars files: they use @{=…}, from Folio 2.3.0."
-        say "Until it is released, copy EnvFolio's folio (its main branch) to .folio-dev/folio, on the host."
+        say "This folio ($(folio version)) cannot read the vars files: they use @{=…}, from Folio 2.3.0 (the booth has it)."
         exit 1
     fi
     folio ls @myapp > /dev/null 2>&1 && folio info company/support-email > /dev/null 2>&1 && return 0

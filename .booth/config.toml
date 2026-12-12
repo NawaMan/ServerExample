@@ -1,4 +1,4 @@
-# Configured by: booth config --no-tui --overwrite --port NEXT:10000 --expose +80:8080 --expose +81:8081 --select python+pip/postgresql/envfolio:2.2.0
+# Configured by: booth config --no-tui --overwrite --port NEXT:10000 --expose +80:8080 --expose +81:8081 --select python+pip/postgresql/envfolio:2.3.0
 
 port = "NEXT:10000"
 
